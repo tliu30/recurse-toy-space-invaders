@@ -2,7 +2,6 @@ import asyncio
 from dataclasses import dataclass
 import itertools
 
-import getkey
 import pynput
 
 
@@ -58,6 +57,7 @@ class State:
     enemies: Enemies
     enemy_block_offset: tuple[int, int]
     enemies_going_right: bool
+    last_key: str | None
 
 
 def initialize_state(config: Config) -> 'State':
@@ -72,6 +72,7 @@ def initialize_state(config: Config) -> 'State':
             config.n_per_row,
         ),
         enemies_going_right=True,
+        last_key=None,
     )
 
 
@@ -102,6 +103,7 @@ def step_forward(config: Config, state: State) -> State:
         enemies=state.enemies,
         enemy_block_offset=(next_row, next_column),
         enemies_going_right=new_direction,
+        last_key=None,
     )
 
 
@@ -153,23 +155,22 @@ async def main():
     )
 
     state = initialize_state(conf)
-    last_key = None
-
     q = asyncio.Queue()
-    loop = asyncio.get_running_loop()
+
     def on_press(k):
         q.put_nowait(k)
-    async def handle_input():
-        nonlocal last_key
-        while True:
-            last_key = await q.get()
 
-    async def animation_loop(config: Config, state: State):
-        nonlocal last_key
+
+    async def handle_input():
+        nonlocal state
         while True:
-            draw_screen(conf, state, last_key)
+            state.last_key = await q.get()
+
+    async def animation_loop(config: Config):
+        nonlocal state
+        while True:
+            draw_screen(conf, state, state.last_key)
             state = step_forward(conf, state)
-            last_key = None
             await asyncio.sleep(1)
 
             if state.enemy_block_offset[0] + config.n_rows > config.height:
@@ -179,7 +180,7 @@ async def main():
 
 
     with pynput.keyboard.Listener(on_press=on_press):
-        await asyncio.gather(animation_loop(conf, state), handle_input())
+        await asyncio.gather(animation_loop(conf), handle_input())
 
 if __name__ == '__main__':
     asyncio.run(main())

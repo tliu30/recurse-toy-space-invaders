@@ -2,6 +2,9 @@ import asyncio
 from dataclasses import dataclass
 import itertools
 
+import getkey
+import pynput
+
 
 @dataclass
 class Config:
@@ -113,7 +116,7 @@ def draw_enemy_row(config: Config, state: State, row_ix: int) -> str:
     return row
 
 
-def draw_screen(config: Config, state: State) -> None:
+def draw_screen(config: Config, state: State, last_key: str | None) -> None:
     output_rows = []
 
     cur_row, cur_column = state.enemy_block_offset
@@ -137,21 +140,10 @@ def draw_screen(config: Config, state: State) -> None:
 
     print('\033c')
     print('\n'.join(f'\r|{row}|'for row in output_rows))
+    print(f'\n\nLast key: {last_key}')
 
 
-async def animation_loop(config: Config, state: State):
-    while True:
-        draw_screen(conf, state)
-        state = step_forward(conf, state)
-        await asyncio.sleep(0.25)
-
-        if state.enemy_block_offset[0] + config.n_rows > config.height:
-            break
-
-    print('\n\n GAME OVER')
-
-
-if __name__ == '__main__':
+async def main():
     conf = Config(
         width=31,
         height=20,
@@ -161,6 +153,34 @@ if __name__ == '__main__':
     )
 
     state = initialize_state(conf)
+    last_key = None
 
-    asyncio.run(animation_loop(conf, state))
+    q = asyncio.Queue()
+    loop = asyncio.get_running_loop()
+    def on_press(k):
+        q.put_nowait(k)
+    async def handle_input():
+        nonlocal last_key
+        while True:
+            last_key = await q.get()
+
+    async def animation_loop(config: Config, state: State):
+        nonlocal last_key
+        while True:
+            draw_screen(conf, state, last_key)
+            state = step_forward(conf, state)
+            last_key = None
+            await asyncio.sleep(1)
+
+            if state.enemy_block_offset[0] + config.n_rows > config.height:
+                break
+
+        print('\n\n GAME OVER')
+
+
+    with pynput.keyboard.Listener(on_press=on_press):
+        await asyncio.gather(animation_loop(conf, state), handle_input())
+
+if __name__ == '__main__':
+    asyncio.run(main())
 

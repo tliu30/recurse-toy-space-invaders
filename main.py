@@ -1,5 +1,6 @@
 from dataclasses import dataclass
 import itertools
+import time
 
 
 @dataclass
@@ -79,7 +80,7 @@ def step_forward(config: Config, state: State) -> State:
         next_column = cur_column + 1
         next_row = cur_row
         if next_column + config.width_enemy_block > config.width:
-            next_column = cur_column - 1
+            next_column = cur_column
             next_row = cur_row + 1
             change_direction = True
     else:
@@ -87,7 +88,7 @@ def step_forward(config: Config, state: State) -> State:
             next_column = cur_column - 1
             next_row = cur_row
         else:
-            next_column = 1
+            next_column = 0
             next_row = cur_row + 1
             change_direction=True
 
@@ -134,13 +135,14 @@ def draw_screen(config: Config, state: State) -> None:
 
     output_rows.append(border_row)
 
+    print('\033c')
     print('\n'.join(f'\r|{row}|'for row in output_rows))
 
 
 if __name__ == '__main__':
     conf = Config(
-        width=61,
-        height=20,
+        width=41,
+        height=30,
         n_rows=4,
         n_per_row=10,
         n_space_between_enemies=1,
@@ -148,5 +150,8 @@ if __name__ == '__main__':
 
     state = initialize_state(conf)
 
-    draw_screen(conf, state)
+    for _ in range(100):
+        draw_screen(conf, state)
+        state = step_forward(conf, state)
+        time.sleep(1)
 

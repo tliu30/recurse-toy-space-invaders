@@ -1,4 +1,5 @@
 import asyncio
+from contextlib import contextmanager
 from dataclasses import dataclass
 import itertools
 
@@ -118,7 +119,7 @@ def draw_enemy_row(config: Config, state: State, row_ix: int) -> str:
     return row
 
 
-def draw_screen(config: Config, state: State, last_key: str | None) -> None:
+def draw_screen(config: Config, state: State) -> None:
     output_rows = []
 
     cur_row, cur_column = state.enemy_block_offset
@@ -142,7 +143,16 @@ def draw_screen(config: Config, state: State, last_key: str | None) -> None:
 
     print('\033c')
     print('\n'.join(f'\r|{row}|'for row in output_rows))
-    print(f'\n\nLast key: {last_key}')
+    print(f'\n\nLast key: {state.last_key}')
+
+
+@contextmanager
+def push_key_presses_to_queue(queue: asyncio.Queue):
+    def on_press(k):
+        queue.put_nowait(k)
+
+    with pynput.keyboard.Listener(on_press=on_press):
+        yield
 
 
 async def main():
@@ -155,21 +165,17 @@ async def main():
     )
 
     state = initialize_state(conf)
-    q = asyncio.Queue()
 
-    def on_press(k):
-        q.put_nowait(k)
-
-
+    key_queue = asyncio.Queue()
     async def handle_input():
         nonlocal state
         while True:
-            state.last_key = await q.get()
+            state.last_key = await key_queue.get()
 
     async def animation_loop(config: Config):
         nonlocal state
         while True:
-            draw_screen(conf, state, state.last_key)
+            draw_screen(conf, state)
             state = step_forward(conf, state)
             await asyncio.sleep(1)
 
@@ -179,7 +185,7 @@ async def main():
         print('\n\n GAME OVER')
 
 
-    with pynput.keyboard.Listener(on_press=on_press):
+    with push_key_presses_to_queue(key_queue):
         await asyncio.gather(animation_loop(conf), handle_input())
 
 if __name__ == '__main__':

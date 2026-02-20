@@ -1,6 +1,6 @@
+import asyncio
 from dataclasses import dataclass
 import itertools
-import time
 
 
 @dataclass
@@ -139,10 +139,22 @@ def draw_screen(config: Config, state: State) -> None:
     print('\n'.join(f'\r|{row}|'for row in output_rows))
 
 
+async def animation_loop(config: Config, state: State):
+    while True:
+        draw_screen(conf, state)
+        state = step_forward(conf, state)
+        await asyncio.sleep(0.25)
+
+        if state.enemy_block_offset[0] + config.n_rows > config.height:
+            break
+
+    print('\n\n GAME OVER')
+
+
 if __name__ == '__main__':
     conf = Config(
-        width=41,
-        height=30,
+        width=31,
+        height=20,
         n_rows=4,
         n_per_row=10,
         n_space_between_enemies=1,
@@ -150,8 +162,5 @@ if __name__ == '__main__':
 
     state = initialize_state(conf)
 
-    for _ in range(100):
-        draw_screen(conf, state)
-        state = step_forward(conf, state)
-        time.sleep(1)
+    asyncio.run(animation_loop(conf, state))
 
